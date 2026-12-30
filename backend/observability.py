@@ -30,7 +30,14 @@ def setup_observability() -> None:
         from phoenix.otel import register
         from openinference.instrumentation.langchain import LangChainInstrumentor
 
-        register(project_name="crag-pipeline", endpoint=endpoint)
+        # batch=True: export on a background thread (BatchSpanProcessor), not
+        # the request thread (SimpleSpanProcessor, the default). Confirmed in
+        # production: when Phoenix is briefly down, SimpleSpanProcessor's
+        # synchronous retries-with-backoff on every span blocked request
+        # threads long enough that even /healthz missed its health-check
+        # window, and Render killed and restarted the *backend* — a tracing
+        # outage taking down the app, contradicting "never breaks a request".
+        register(project_name="crag-pipeline", endpoint=endpoint, batch=True)
         LangChainInstrumentor().instrument()
         logger.info("Phoenix tracing enabled, exporting to %s", endpoint)
     except Exception as exc:

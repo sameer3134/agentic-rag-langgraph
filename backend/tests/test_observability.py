@@ -38,7 +38,9 @@ class SimpleOtel:
 def test_registers_exporter_and_instruments_langchain(phoenix):
     observability.setup_observability()
 
-    phoenix.register.assert_called_once_with(project_name="crag-pipeline", endpoint="http://localhost:6006/v1/traces")
+    phoenix.register.assert_called_once_with(
+        project_name="crag-pipeline", endpoint="http://localhost:6006/v1/traces", batch=True
+    )
     phoenix.instrumentor.return_value.instrument.assert_called_once_with()
 
 
