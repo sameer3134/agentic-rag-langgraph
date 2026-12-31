@@ -37,8 +37,24 @@ def setup_observability() -> None:
         # threads long enough that even /healthz missed its health-check
         # window, and Render killed and restarted the *backend* — a tracing
         # outage taking down the app, contradicting "never breaks a request".
-        register(project_name="crag-pipeline", endpoint=endpoint, batch=True)
-        LangChainInstrumentor().instrument()
+        #
+        # set_global_tracer_provider=False, tracer_provider passed explicitly
+        # only to LangChainInstrumentor: FastAPI ships its own built-in
+        # OpenTelemetry tracing that silently activates for every request
+        # (including /healthz, every few seconds) the instant any tracer
+        # becomes the process-wide global one — confirmed with a real local
+        # repro (instrumentation_scope == "fastapi", with no FastAPI/ASGI
+        # instrumentor installed anywhere in this project). That untraced
+        # volume is what fills Phoenix's memory on the free plan in the first
+        # place. Scoping the tracer to only LangChainInstrumentor (confirmed:
+        # LangChain spans still export correctly) stops it at the source.
+        tracer_provider = register(
+            project_name="crag-pipeline",
+            endpoint=endpoint,
+            batch=True,
+            set_global_tracer_provider=False,
+        )
+        LangChainInstrumentor().instrument(tracer_provider=tracer_provider)
         logger.info("Phoenix tracing enabled, exporting to %s", endpoint)
     except Exception as exc:
         logger.warning("Observability unavailable — skipping Phoenix setup: %s", exc)
