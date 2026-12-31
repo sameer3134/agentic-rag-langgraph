@@ -39,9 +39,19 @@ def test_registers_exporter_and_instruments_langchain(phoenix):
     observability.setup_observability()
 
     phoenix.register.assert_called_once_with(
-        project_name="crag-pipeline", endpoint="http://localhost:6006/v1/traces", batch=True
+        project_name="crag-pipeline",
+        endpoint="http://localhost:6006/v1/traces",
+        batch=True,
+        set_global_tracer_provider=False,
     )
-    phoenix.instrumentor.return_value.instrument.assert_called_once_with()
+    # Scoped to this tracer provider, not the global one: FastAPI's own
+    # built-in OpenTelemetry tracing silently activates for every request
+    # (including /healthz) the instant any tracer becomes the process-wide
+    # global one — confirmed with a real local repro. Passing the provider
+    # explicitly, only to LangChainInstrumentor, keeps that from happening.
+    phoenix.instrumentor.return_value.instrument.assert_called_once_with(
+        tracer_provider=phoenix.register.return_value
+    )
 
 
 def test_endpoint_follows_port_and_can_be_overridden(phoenix, monkeypatch):
